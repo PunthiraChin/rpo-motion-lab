@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RPO Motion Lab · Humanoice × Chula</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <div class="brand"><img class="brand-mark" src="/humanoice-logo.png" width="34" height="34" alt=""> Humanoice</div>
+      <p class="course">Chula × Humanoice · Software / AI</p>
+    </div>
+  </header>
+  <main>
+    <div class="hero">
+      <div>
+        <h1>RPO <span>Motion Lab</span></h1>
+        <p class="lead">Turn a short video into a robot motion.</p>
+        <p>Track a human pose, fit it to RPO, then edit and replay the joint trajectory in MuJoCo.</p>
+        <a class="hero-link" href="#track">Start with a pose →</a>
+      </div>
+      <figure class="hero-preview">
+        <img src="/wave-preview.jpg" width="480" height="480" alt="RPO waving in MuJoCo">
+        <figcaption>RPO · Standing wave reference</figcaption>
+      </figure>
+    </div>
+    <nav class="chapters" aria-label="Lab steps">
+      <a class="chapter-start" href="#track">Track a pose</a>
+      <a href="#retarget">Retarget &amp; edit</a>
+      <a href="#preview">MuJoCo preview</a>
+    </nav>
+    <section id="track" aria-labelledby="track-heading">
+      <h2 id="track-heading">Track a pose</h2>
+      <p>Start with the wave sample or film one person from the front. Keep the shoulder, elbow and wrist visible.</p>
+      <div class="controls">
+        <button id="sample">Load wave sample</button>
+        <label class="file" id="video-label" hidden>Track an MP4 or MOV <input id="video-file" type="file" accept="video/mp4,video/quicktime,.mp4,.mov"></label>
+      </div>
+      <div class="inspect" id="pose-panel" hidden>
+        <div class="viewport">
+          <video id="human-video" controls playsinline hidden></video>
+          <canvas id="skeleton" width="320" height="340" aria-label="Tracked keypoints at the selected frame"></canvas>
+        </div>
+        <div class="numbers">
+          <h3>Raw human keypoints</h3>
+          <p class="muted">Normalized image coordinates, origin at top left. Confidence is 0–1.</p>
+          <table><thead><tr><th>Landmark</th><th>x</th><th>y</th><th>Confidence</th></tr></thead><tbody id="points"></tbody></table>
+          <a id="save-pose" download="pose.json">Download pose JSON</a>
+        </div>
+      </div>
+    </section>
+    <section id="retarget" aria-labelledby="fit-heading">
+      <h2 id="fit-heading">Retarget to RPO</h2>
+      <p>Fit one arm from 2D landmarks, or use 3D landmarks to fit the full body from a video.</p>
+      <div class="controls">
+        <label>Fit <select id="side"><option value="right">Right arm</option><option value="left">Left arm</option><option id="full-body-option" value="full" hidden disabled>Full body (preview)</option></select></label>
+        <label id="arm-smoothing">Smoothing <input id="smooth" type="range" min="0" max="8" value="2" step="0.5"> <output id="smooth-value">2</output></label>
+        <button id="fit" disabled>Retarget</button>
+      </div>
+      <div id="motion-panel" hidden>
+        <p id="summary" class="muted"></p>
+        <label>Joint to plot or edit <select id="joint"></select></label>
+        <canvas id="plot" width="900" height="220" aria-label="Position versus time for the chosen joint"></canvas>
+        <p id="limits" class="muted"></p>
+        <fieldset id="editor">
+          <legend>Edit the selected joint</legend>
+          <p>Give the joint an angle offset over part of the motion. The offset ramps in and out at the endpoints.</p>
+          <div class="edit-inputs">
+            <div><label>Start (s) <input id="edit-start" type="number" min="0" step="0.02"></label>
+              <button type="button" class="secondary" id="use-start">Use playhead as start</button></div>
+            <div><label>End (s) <input id="edit-end" type="number" min="0" step="0.02"></label>
+              <button type="button" class="secondary" id="use-end">Use playhead as end</button></div>
+            <div><label>Offset (°) <input id="edit-offset" type="number" min="-90" max="90" step="1" value="15"></label></div>
+          </div>
+          <div class="controls">
+            <button type="button" id="apply-edit">Apply &amp; replay</button>
+            <button type="button" class="secondary" id="reset-edit" disabled>Restore retarget</button>
+          </div>
+          <p class="muted" id="edit-result" hidden></p>
+        </fieldset>
+        <details><summary>Inspect all 23 joints at this frame</summary>
+          <table><thead><tr><th>RPO joint</th><th>Position (rad)</th><th>Velocity (rad/s)</th><th>Lab interval (rad)</th></tr></thead><tbody id="joints"></tbody></table>
+        </details>
+        <details><summary>Inspect a robot link at this frame</summary>
+          <label>Link <select id="link"></select></label>
+          <pre id="link-values"></pre>
+        </details>
+        <details><summary>Inspect NPZ arrays</summary><pre id="fields"></pre></details>
+        <div class="controls downloads"><a id="save-motion" download="motion.npz">Download motion NPZ</a><a id="save-json" download="motion.json">Download joint trace JSON</a><a id="save-pose3d" download="pose3d.json" hidden>Download raw 3D pose JSON</a></div>
+      </div>
+    </section>
+    <section id="preview" aria-labelledby="preview-heading">
+      <h2 id="preview-heading">Preview in MuJoCo</h2>
+      <p>Play back the joint positions on the RPO model. The preview uses forward kinematics.</p>
+      <button id="render" disabled>Render MuJoCo preview</button>
+      <video id="robot-video" controls playsinline hidden></video>
+    </section>
+  </main>
+  <aside class="timeline">
+    <label class="scrubber" for="time">Playhead <input id="time" type="range" min="0" max="0" step="0.02" value="0" disabled><output id="timestamp">0.00 s</output></label>
+    <p id="status" role="status">Load a pose to begin.</p>
+  </aside>
+</body>
+</html>
