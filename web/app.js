@@ -35,7 +35,7 @@ async function read(path) {
 }
 
 function disableControls() {
-  ui.sample.disabled = ui["video-file"].disabled = busy;
+  ui.sample.disabled = ui["video-file"].disabled = ui.tracker.disabled = busy;
   ui.fit.disabled = busy || !poseRun;
   ui.render.disabled = busy || !motionRun;
   ui.editor.disabled = busy || !motionRun;
@@ -244,7 +244,7 @@ async function openPose(path, file) {
 ui.sample.onclick = () => run("Loading the sample…", () => openPose("/api/sample"));
 ui["video-file"].onchange = (event) => {
   const file = event.target.files[0];
-  if (file) run("Tracking keypoints on this Mac…", () => openPose("/api/video", file));
+  if (file) run("Tracking human keypoints…", () => openPose("/api/video?tracker=" + ui.tracker.value, file));
   event.target.value = "";
 };
 
@@ -274,7 +274,7 @@ function showMotion(result, data) {
 }
 
 ui.fit.onclick = () => run(ui.side.value === "full"
-  ? "Estimating 3D pose and fitting all 23 RPO joints with HHTools…"
+  ? "Fitting all 23 RPO joints with HHTools…"
   : "Fitting joint angles and calculating link state…", async () => {
   const result = await api("/api/retarget", {run: poseRun, side: ui.side.value, smoothing: ui.smooth.value});
   const data = await read(result.motion);
@@ -354,4 +354,5 @@ read("/api/info").then((info) => {
   fullBodyAvailable = info.full_body_tracking;
   updateFitOptions();
   ui["video-label"].hidden = !info.video_tracking;
+  ui["tracker-label"].hidden = !info.apple_tracking;
 }).catch((error) => status(error.message, true));

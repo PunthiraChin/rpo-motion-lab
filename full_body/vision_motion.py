@@ -1,4 +1,4 @@
-"""Adapt Apple Vision landmarks to the HHTools motion schema on Apple Silicon."""
+"""Adapt the lab camera-space skeleton to the HHTools motion schema."""
 
 import argparse
 import json
@@ -57,16 +57,17 @@ def align_direction(before, after):
 
 
 def make_motion(pose_path, human_height):
-    frames = json.loads(pose_path.read_text())["frames"]
+    pose = json.loads(pose_path.read_text(encoding="utf-8"))
+    frames = pose["frames"]
     valid = [frame for frame in frames if frame.get("camera_xyz_m")]
     if len(frames) < FPS // 2 or len(valid) < 0.85 * len(frames):
-        raise ValueError("Vision 3D must see the full body in at least 85% of the clip.")
+        raise ValueError("The pose tracker must see the full body in at least 85% of the clip.")
     times = np.asarray([row["time_s"] for row in frames], dtype=float)
     known = np.asarray([row["time_s"] for row in valid], dtype=float)
     if not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
-        raise ValueError("Vision frame timestamps must be finite and strictly increasing.")
+        raise ValueError("Pose frame timestamps must be finite and strictly increasing.")
     if np.max(np.diff(np.r_[times[0], known, times[-1]])) > 0.25:
-        raise ValueError("Vision 3D lost the body for over 0.25 s. Keep the feet and arms in frame.")
+        raise ValueError("The pose tracker lost the body for over 0.25 s. Keep the feet and arms in frame.")
     reference = load_reference_pose(REFERENCE)
     names = list(reference.joint_names)
     index = {name: i for i, name in enumerate(names)}
@@ -132,7 +133,7 @@ def make_motion(pose_path, human_height):
     motion = Motion(
         name="vision-3d", hierarchy=Hierarchy.from_parent_names(names, reference.parent_names), positions=positions,
         quaternions=quats, framerate=FPS, source_format="npz",
-        meta={"estimator": "Apple Vision 3D", "orientation_source": "estimated from landmarks",
+        meta={"estimator": pose.get("estimator", "Apple Vision 3D"), "orientation_source": "estimated from landmarks",
               "reference_model": REFERENCE, "valid_frames": len(valid), "source_frames": len(frames)},
     )
     return motion

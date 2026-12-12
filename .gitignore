@@ -4,4 +4,5 @@ __pycache__/
 .DS_Store
 /assets/meshes/
 /assets/mjcf/
+/assets/models/
 /output/

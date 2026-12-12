@@ -9,9 +9,10 @@ import sys
 import tempfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import pipeline
+import pose_tracking
 from full_body import run as full_body
 
 ROOT = Path(__file__).resolve().parent
@@ -97,7 +98,7 @@ class LabHandler(BaseHTTPRequestHandler):
             name, kind = STATIC[path]
             self.send_file(ROOT / "web" / name, kind)
         elif path == "/api/info":
-            self.reply_json({"video_tracking": sys.platform == "darwin",
+            self.reply_json({"video_tracking": True, "apple_tracking": pose_tracking.apple_available(),
                              "full_body_tracking": full_body.available()})
         else:
             match = re.fullmatch(r"/runs/([a-f0-9]{32})/([a-z0-9.]+)", path)
@@ -140,7 +141,8 @@ class LabHandler(BaseHTTPRequestHandler):
                     video = folder / "input.video"
                     try:
                         video.write_bytes(self.read_body(64 * 1024 * 1024))
-                        pipeline.extract(video, pose, folder / "source.mp4")
+                        tracker = parse_qs(urlsplit(self.path).query).get("tracker", ["mediapipe"])[0]
+                        pipeline.extract(video, pose, folder / "source.mp4", tracker)
                     finally:
                         video.unlink(missing_ok=True)
                 pipeline.load_pose(pose)
@@ -156,7 +158,9 @@ class LabHandler(BaseHTTPRequestHandler):
                     video = source / "source.mp4"
                     if not video.is_file():
                         raise ValueError("Upload a video to use the full-body retargeter.")
-                    full_body.fit_normalized(video, folder)
+                    pose_file = source / "pose.json"
+                    tracker = pipeline.load_pose(pose_file).get("tracker", "apple")
+                    full_body.fit_normalized(video, folder, tracker=tracker, pose_path=pose_file)
                     result["pose3d"] = f"/runs/{name}/pose3d.json"
                 else:
                     pipeline.retarget(source / "pose.json", folder, args["side"], float(args["smoothing"]))

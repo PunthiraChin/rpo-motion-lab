@@ -37,6 +37,7 @@
       <p>Start with the wave sample or film one person from the front. Keep the shoulder, elbow and wrist visible.</p>
       <div class="controls">
         <button id="sample">Load wave sample</button>
+        <label id="tracker-label" hidden>Pose tracker <select id="tracker"><option value="mediapipe">MediaPipe</option><option value="apple">Apple Vision</option></select></label>
         <label class="file" id="video-label" hidden>Track an MP4 or MOV <input id="video-file" type="file" accept="video/mp4,video/quicktime,.mp4,.mov"></label>
       </div>
       <div class="inspect" id="pose-panel" hidden>

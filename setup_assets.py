@@ -1,4 +1,4 @@
-"""Fetch and verify the pinned RoboParty assets for this classroom lab."""
+"""Fetch and verify the pinned robot and pose-estimator assets."""
 
 import hashlib
 import json
@@ -12,6 +12,12 @@ ASSETS = Path(__file__).resolve().parent / "assets"
 MANIFEST = ASSETS / "rpo-asset-manifest.json"
 COMMIT = "aa332a3c0a3c8a9d77e6df73c4c9698af0678b32"
 ARCHIVE = f"https://codeload.github.com/Roboparty/rpo_description/zip/{COMMIT}"
+POSE_MODEL = ASSETS / "models/pose_landmarker_full.task"
+POSE_MODEL_URL = (
+    "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
+    "pose_landmarker_full/float16/1/pose_landmarker_full.task"
+)
+POSE_MODEL_SHA256 = "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1"
 
 
 def sha256(data):
@@ -48,8 +54,23 @@ def install_assets():
     print(f"RPO assets ready ({len(expected)} verified files).")
 
 
+def install_pose_model():
+    if POSE_MODEL.is_file() and sha256(POSE_MODEL.read_bytes()) == POSE_MODEL_SHA256:
+        print("MediaPipe pose model ready.")
+        return
+    print("Downloading Google MediaPipe pose model…", flush=True)
+    with urllib.request.urlopen(POSE_MODEL_URL, timeout=60) as response:
+        data = response.read()
+    if sha256(data) != POSE_MODEL_SHA256:
+        raise ValueError("MediaPipe pose model checksum mismatch.")
+    POSE_MODEL.parent.mkdir(parents=True, exist_ok=True)
+    POSE_MODEL.write_bytes(data)
+    print("MediaPipe pose model ready.")
+
+
 if __name__ == "__main__":
     try:
         install_assets()
+        install_pose_model()
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
-        raise SystemExit(f"Could not set up the RPO assets. Check your internet connection and retry. Details: {exc}")
+        raise SystemExit(f"Could not set up the lab assets. Check your internet connection and retry. Details: {exc}")

@@ -12,6 +12,8 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
+import pose_tracking
+
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "assets"
 FPS = 50
@@ -33,7 +35,7 @@ def load_pose(path):
 
 
 def normalize_video(video, normalized):
-    """Make an upright, constant-rate video for the Vision extractors."""
+    """Make an upright, constant-rate video for the pose trackers."""
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     subprocess.run(
         [ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(video), "-an", "-sn",
@@ -44,17 +46,23 @@ def normalize_video(video, normalized):
     )
 
 
-def extract(video, output, normalized):
-    """Normalize orientation and timestamps, then run Apple Vision locally."""
-    import sys
-
-    if sys.platform != "darwin":
-        raise ValueError("Video tracking requires macOS. Try the bundled wave sample.")
+def extract(video, output, normalized, tracker="mediapipe"):
+    """Normalize the video and run the selected pose tracker."""
+    if tracker not in ("mediapipe", "apple"):
+        raise ValueError("Choose MediaPipe or Apple Vision.")
+    if tracker == "apple" and not pose_tracking.apple_available():
+        raise ValueError("Apple Vision requires macOS 14+ and Swift. Choose MediaPipe.")
     normalize_video(video, normalized)
-    subprocess.run(
-        ["swift", str(ROOT / "extract_pose.swift"), str(normalized), str(output)],
-        check=True, timeout=180, capture_output=True,
-    )
+    if tracker == "mediapipe":
+        pose_tracking.track_mediapipe(normalized, output)
+    else:
+        subprocess.run(
+            ["swift", str(ROOT / "extract_pose.swift"), str(normalized), str(output)],
+            check=True, timeout=180, capture_output=True,
+        )
+        pose = load_pose(output)
+        pose.update(tracker="apple", estimator="Apple Vision")
+        output.write_text(json.dumps(pose), encoding="utf-8")
     load_pose(output)
 
 
@@ -295,6 +303,7 @@ if __name__ == "__main__":
     track = commands.add_parser("track")
     track.add_argument("video", type=Path)
     track.add_argument("output", type=Path)
+    track.add_argument("--tracker", choices=("mediapipe", "apple"), default="mediapipe")
     fit = commands.add_parser("retarget")
     fit.add_argument("pose", type=Path)
     fit.add_argument("output", type=Path)
@@ -306,7 +315,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.command == "track":
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        extract(args.video, args.output, args.output.with_suffix(".preview.mp4"))
+        extract(args.video, args.output, args.output.with_suffix(".preview.mp4"), args.tracker)
     elif args.command == "retarget":
         result = retarget(args.pose, args.output, args.side, args.smoothing)
         print(result["fields"])
